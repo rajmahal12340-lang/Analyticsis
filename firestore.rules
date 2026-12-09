@@ -1,0 +1,477 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'rajmahal12340@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function hasAdminDoc() {
+      return exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid));
+    }
+
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admin_roles/$(request.auth.uid)).data;
+    }
+
+    function hasAdminRole(roleName) {
+      return isSignedIn() &&
+             hasAdminDoc() &&
+             adminDoc().active == true &&
+             adminDoc().role == roleName;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || hasAdminRole('SUPER_ADMIN');
+    }
+
+    function isPaymentAdmin() {
+      return isSuperAdmin() || hasAdminRole('PAYMENT_ADMIN');
+    }
+
+    function isSubscriptionAdmin() {
+      return isSuperAdmin() || hasAdminRole('SUBSCRIPTION_ADMIN');
+    }
+
+    function isSupportAdmin() {
+      return isSuperAdmin() || hasAdminRole('SUPPORT_ADMIN');
+    }
+
+    function isAnyAdmin() {
+      return isSuperAdmin() ||
+             hasAdminRole('PAYMENT_ADMIN') ||
+             hasAdminRole('SUBSCRIPTION_ADMIN') ||
+             hasAdminRole('SUPPORT_ADMIN');
+    }
+
+    // --- VALIDATION HELPERS ---
+
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.emailVerified is bool &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRole(data) {
+      return data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.role in ['SUPER_ADMIN', 'PAYMENT_ADMIN', 'SUBSCRIPTION_ADMIN', 'SUPPORT_ADMIN'] &&
+             data.active is bool &&
+             data.assignedByUid is string && data.assignedByUid.size() >= 1 && data.assignedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSubscriptionPlan(data) {
+      return data.planKey in ['FREE', 'PRO', 'PREMIUM'] &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.tagline is string && data.tagline.size() >= 2 && data.tagline.size() <= 160 &&
+             data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 10000 &&
+             data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
+             data.aiMonthlyLimit is int && data.aiMonthlyLimit >= 0 && data.aiMonthlyLimit <= 100000 &&
+             data.analyticsHistoryDays is int && data.analyticsHistoryDays >= 1 && data.analyticsHistoryDays <= 3650 &&
+             data.features is list && data.features.size() <= 12 &&
+             (data.features.size() == 0 || data.features[0] is string) &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSubscription(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64 &&
+             data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 60 &&
+             data.status in ['FREE', 'ACTIVE', 'EXPIRED', 'CANCELLED'] &&
+             data.aiMonthlyLimit is int && data.aiMonthlyLimit >= 0 && data.aiMonthlyLimit <= 100000 &&
+             data.analyticsHistoryDays is int && data.analyticsHistoryDays >= 1 && data.analyticsHistoryDays <= 3650 &&
+             data.startsAt is timestamp &&
+             data.expiresAt is timestamp &&
+             (!('lastPaymentId' in data) || (data.lastPaymentId is string && data.lastPaymentId.size() >= 1 && data.lastPaymentId.size() <= 128)) &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPayment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200 &&
+             data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64 &&
+             data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 60 &&
+             data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 10000 &&
+             (!('amountInr' in data) || (data.amountInr is number && data.amountInr > 0 && data.amountInr <= 1000000)) &&
+             data.currency in ['USD', 'INR'] &&
+             (!('merchantUpiId' in data) || (data.merchantUpiId is string && data.merchantUpiId.size() >= 5 && data.merchantUpiId.size() <= 100)) &&
+             data.paymentMethod in ['UPI', 'CARD_REF', 'BANK_TRANSFER', 'CRYPTO'] &&
+             data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 80 &&
+             (!('utrNumber' in data) || (data.utrNumber is string && data.utrNumber.size() >= 6 && data.utrNumber.size() <= 60)) &&
+             (!('qrPayload' in data) || (data.qrPayload is string && data.qrPayload.size() <= 400)) &&
+             data.status in ['PENDING', 'CONFIRMED', 'DECLINED'] &&
+             (!('decision' in data) || data.decision in ['CONFIRMED', 'DECLINED']) &&
+             (!('userNotes' in data) || (data.userNotes is string && data.userNotes.size() <= 300)) &&
+             (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300)) &&
+             (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
+             (!('reviewedByEmail' in data) || (data.reviewedByEmail is string && data.reviewedByEmail.size() <= 200)) &&
+             (!('reviewedAt' in data) || (data.reviewedAt is timestamp && data.reviewedAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidYouTubeChannel(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 128 &&
+             data.channelTitle is string && data.channelTitle.size() >= 1 && data.channelTitle.size() <= 150 &&
+             data.customUrl is string && data.customUrl.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500 &&
+             data.subscriberCount is int && data.subscriberCount >= 0 &&
+             data.viewCount is int && data.viewCount >= 0 &&
+             data.videoCount is int && data.videoCount >= 0 &&
+             data.dataSource in ['YOUTUBE_API', 'DEMO'] &&
+             (!('connectedEmail' in data) || (data.connectedEmail is string && data.connectedEmail.size() <= 200)) &&
+             data.lastSyncedAt is timestamp && data.lastSyncedAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidYouTubeAnalytics(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channelId is string && data.channelId.size() >= 1 && data.channelId.size() <= 128 &&
+             data.rangeDays in [7, 28, 90] &&
+             data.totalViews is int && data.totalViews >= 0 &&
+             data.watchTimeMinutes is int && data.watchTimeMinutes >= 0 &&
+             data.avgViewDurationSec is int && data.avgViewDurationSec >= 0 &&
+             data.subscribersGained is int && data.subscribersGained >= 0 &&
+             data.subscribersLost is int && data.subscribersLost >= 0 &&
+             data.dataSource in ['YOUTUBE_API', 'DEMO'] &&
+             data.dailySeries is list && data.dailySeries.size() <= 90 &&
+             data.topVideos is list && data.topVideos.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAiUsage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.featureType in ['CHANNEL_AUDIT', 'VIDEO_IDEAS', 'SEO_METADATA', 'THUMBNAIL_CONCEPT', 'GROWTH_CHAT'] &&
+             data.promptSummary is string && data.promptSummary.size() >= 1 && data.promptSummary.size() <= 400 &&
+             data.responsePreview is string && data.responsePreview.size() >= 1 && data.responsePreview.size() <= 2000 &&
+             data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSupportRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120 &&
+             data.category in ['BILLING', 'YOUTUBE_OAUTH', 'AI_ASSISTANT', 'GENERAL'] &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 1500 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500)) &&
+             (!('handledByUid' in data) || (data.handledByUid is string && data.handledByUid.size() <= 128)) &&
+             (!('handledByEmail' in data) || (data.handledByEmail is string && data.handledByEmail.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+             data.actorRole is string && data.actorRole.size() >= 3 && data.actorRole.size() <= 40 &&
+             data.actionType is string && data.actionType.size() >= 3 && data.actionType.size() <= 60 &&
+             data.targetCollection is string && data.targetCollection.size() >= 3 && data.targetCollection.size() <= 60 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 400 &&
+             (!('decision' in data) || data.decision in ['CONFIRMED', 'DECLINED']) &&
+             (!('amountUsd' in data) || (data.amountUsd is number && data.amountUsd >= 0)) &&
+             (!('amountInr' in data) || (data.amountInr is number && data.amountInr >= 0)) &&
+             (!('transactionReference' in data) || (data.transactionReference is string && data.transactionReference.size() <= 120)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUtrClaim(data) {
+      return data.utrKey is string && data.utrKey.size() >= 4 && data.utrKey.size() <= 80 &&
+             data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. USERS ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAnyAdmin());
+      allow list: if isSignedIn() && isAnyAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'emailVerified', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'emailVerified', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'email', 'emailVerified', 'updatedAt'])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'displayName', 'updatedAt']))
+                       );
+      allow delete: if false;
+    }
+
+    // --- 2. ADMIN ROLES ---
+    match /admin_roles/{targetUid} {
+      allow get: if isSignedIn() && isValidId(targetUid) && (isOwner(targetUid) || isSuperAdmin());
+      allow list: if isSignedIn() && isSuperAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(targetUid) &&
+                       isSuperAdmin() &&
+                       incoming().targetUid == targetUid &&
+                       incoming().assignedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['targetUid', 'email', 'displayName', 'role', 'active', 'assignedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['targetUid', 'email', 'displayName', 'role', 'active', 'assignedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAdminRole(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(targetUid) &&
+                       isSuperAdmin() &&
+                       isValidAdminRole(incoming()) &&
+                       incoming().targetUid == existing().targetUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().assignedByUid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'assignedByUid', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(targetUid) && isSuperAdmin() && targetUid != request.auth.uid;
+    }
+
+    // --- 3. SUBSCRIPTION PLANS ---
+    match /subscription_plans/{planId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(planId) &&
+                       isSuperAdmin() &&
+                       incoming().keys().hasAll(['planKey', 'name', 'tagline', 'priceUsd', 'durationDays', 'aiMonthlyLimit', 'analyticsHistoryDays', 'features', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['planKey', 'name', 'tagline', 'priceUsd', 'durationDays', 'aiMonthlyLimit', 'analyticsHistoryDays', 'features', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidSubscriptionPlan(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(planId) &&
+                       isSuperAdmin() &&
+                       isValidSubscriptionPlan(incoming()) &&
+                       incoming().planKey == existing().planKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tagline', 'priceUsd', 'durationDays', 'aiMonthlyLimit', 'analyticsHistoryDays', 'features', 'active', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(planId) && isSuperAdmin();
+    }
+
+    // --- 4. SUBSCRIPTIONS (Users CANNOT modify their own subscription status!) ---
+    match /subscriptions/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isSubscriptionAdmin() || isPaymentAdmin());
+      allow list: if isSignedIn() && (isSubscriptionAdmin() || isPaymentAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'planId', 'planName', 'status', 'aiMonthlyLimit', 'analyticsHistoryDays', 'startsAt', 'expiresAt', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'planId', 'planName', 'status', 'aiMonthlyLimit', 'analyticsHistoryDays', 'startsAt', 'expiresAt', 'lastPaymentId', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidSubscription(incoming()) &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().planId == 'free' &&
+                          incoming().status == 'FREE' &&
+                          incoming().aiMonthlyLimit <= 5 &&
+                          incoming().analyticsHistoryDays <= 7 &&
+                          !('lastPaymentId' in incoming()) &&
+                          incoming().updatedByUid == request.auth.uid) ||
+                         ((isSubscriptionAdmin() || isPaymentAdmin()) &&
+                          incoming().updatedByUid == request.auth.uid)
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (isSubscriptionAdmin() || isPaymentAdmin()) &&
+                       isValidSubscription(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'planName', 'status', 'aiMonthlyLimit', 'analyticsHistoryDays', 'startsAt', 'expiresAt', 'lastPaymentId', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- 5. PAYMENTS ---
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().userId == request.auth.uid || isPaymentAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isPaymentAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       !('decision' in incoming()) &&
+                       !('reviewedByUid' in incoming()) &&
+                       !('reviewedByEmail' in incoming()) &&
+                       !('reviewedAt' in incoming()) &&
+                       !('adminNotes' in incoming()) &&
+                       (incoming().paymentMethod != 'UPI' || (
+                         'merchantUpiId' in incoming() &&
+                         incoming().merchantUpiId == '8817245878@fam' &&
+                         'amountInr' in incoming() &&
+                         'utrNumber' in incoming()
+                       )) &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'planId', 'planName', 'amountUsd', 'currency', 'paymentMethod', 'paymentReference', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'planId', 'planName', 'amountUsd', 'amountInr', 'currency', 'merchantUpiId', 'paymentMethod', 'paymentReference', 'utrNumber', 'qrPayload', 'status', 'userNotes', 'createdAt', 'updatedAt']) &&
+                       isValidPayment(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       isPaymentAdmin() &&
+                       existing().status == 'PENDING' &&
+                       (incoming().status == 'CONFIRMED' || incoming().status == 'DECLINED') &&
+                       (!('decision' in incoming()) || incoming().decision == incoming().status) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().reviewedByUid == request.auth.uid &&
+                       isValidPayment(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decision', 'adminNotes', 'reviewedByUid', 'reviewedByEmail', 'reviewedAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- 6. YOUTUBE CHANNELS ---
+    match /youtube_channels/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSignedIn() && isSuperAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'channelId', 'channelTitle', 'customUrl', 'description', 'thumbnailUrl', 'subscriberCount', 'viewCount', 'videoCount', 'dataSource', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'channelId', 'channelTitle', 'customUrl', 'description', 'thumbnailUrl', 'subscriberCount', 'viewCount', 'videoCount', 'dataSource', 'connectedEmail', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+                       isValidYouTubeChannel(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidYouTubeChannel(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'channelTitle', 'customUrl', 'description', 'thumbnailUrl', 'subscriberCount', 'viewCount', 'videoCount', 'dataSource', 'connectedEmail', 'lastSyncedAt', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+    }
+
+    // --- 7. YOUTUBE ANALYTICS ---
+    match /youtube_analytics/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'channelId', 'rangeDays', 'totalViews', 'watchTimeMinutes', 'avgViewDurationSec', 'subscribersGained', 'subscribersLost', 'dataSource', 'dailySeries', 'topVideos', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'channelId', 'rangeDays', 'totalViews', 'watchTimeMinutes', 'avgViewDurationSec', 'subscribersGained', 'subscribersLost', 'dataSource', 'dailySeries', 'topVideos', 'createdAt', 'updatedAt']) &&
+                       isValidYouTubeAnalytics(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidYouTubeAnalytics(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'rangeDays', 'totalViews', 'watchTimeMinutes', 'avgViewDurationSec', 'subscribersGained', 'subscribersLost', 'dataSource', 'dailySeries', 'topVideos', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    // --- 8. AI USAGE ---
+    match /ai_usage/{usageId} {
+      allow get: if isSignedIn() && isValidId(usageId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(usageId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'featureType', 'promptSummary', 'responsePreview', 'modelName', 'monthKey', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'featureType', 'promptSummary', 'responsePreview', 'modelName', 'monthKey', 'createdAt']) &&
+                       isValidAiUsage(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(usageId) && existing().userId == request.auth.uid;
+    }
+
+    // --- 9. SUPPORT REQUESTS ---
+    match /support_requests/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isSupportAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSupportAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       !('adminReply' in incoming()) &&
+                       !('handledByUid' in incoming()) &&
+                       !('handledByEmail' in incoming()) &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'subject', 'category', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSupportRequest(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isSupportAdmin() &&
+                       isValidSupportRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'handledByUid', 'handledByEmail', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- 10. ADMIN ACTIVITY LOGS ---
+    match /admin_activity_logs/{logId} {
+      allow get, list: if isSignedIn() && isAnyAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isAnyAdmin() &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'actionType', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'actionType', 'targetCollection', 'targetId', 'summary', 'decision', 'amountUsd', 'amountInr', 'transactionReference', 'createdAt']) &&
+                       isValidAdminLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // --- 11. UTR CLAIMS (Duplicate UTR Replay Guard) ---
+    match /utr_claims/{utrKey} {
+      allow get: if isSignedIn() && isValidId(utrKey);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(utrKey) &&
+                       incoming().utrKey == utrKey &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['utrKey', 'paymentId', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['utrKey', 'paymentId', 'userId', 'createdAt']) &&
+                       isValidUtrClaim(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

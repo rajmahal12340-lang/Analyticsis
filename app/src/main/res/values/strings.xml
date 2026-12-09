@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">AnalyTube</string>
+    <string name="brand_wordmark">ANALYTYUBE</string>
+    <string name="brand_tagline">YouTube AI Analytics SaaS Platform</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_ai_studio">AI Studio</string>
+    <string name="nav_billing">Plans</string>
+    <string name="nav_admin">Admin</string>
+    <string name="nav_account">Account</string>
+    <string name="connect_youtube">Connect YouTube OAuth</string>
+    <string name="sync_youtube_data">Sync Live Data</string>
+    <string name="preview_demo_data">Load Demo Preview</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "AnalyTube",
+  "description": "YouTube AI Analytics SaaS platform powered by Firebase, YouTube Data & Analytics APIs, and Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

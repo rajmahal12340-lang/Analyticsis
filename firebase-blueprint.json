@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered AnalyTube user profile authenticated via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL" },
+        "emailVerified": { "type": "boolean", "description": "Whether email is verified" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "displayName", "emailVerified", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Role-based access control assignment for administrative staff.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "PAYMENT_ADMIN", "SUBSCRIPTION_ADMIN", "SUPPORT_ADMIN"] },
+        "active": { "type": "boolean" },
+        "assignedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "email", "displayName", "role", "active", "assignedByUid", "createdAt", "updatedAt"]
+    },
+    "SubscriptionPlan": {
+      "title": "SubscriptionPlan",
+      "description": "Configurable SaaS subscription tier definition.",
+      "type": "object",
+      "properties": {
+        "planKey": { "type": "string", "enum": ["FREE", "PRO", "PREMIUM"] },
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "priceUsd": { "type": "number" },
+        "durationDays": { "type": "integer" },
+        "aiMonthlyLimit": { "type": "integer" },
+        "analyticsHistoryDays": { "type": "integer" },
+        "features": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planKey", "name", "tagline", "priceUsd", "durationDays", "aiMonthlyLimit", "analyticsHistoryDays", "features", "active", "createdAt", "updatedAt"]
+    },
+    "UserSubscription": {
+      "title": "UserSubscription",
+      "description": "Active subscription entitlement and expiry state for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "status": { "type": "string", "enum": ["FREE", "ACTIVE", "EXPIRED", "CANCELLED"] },
+        "aiMonthlyLimit": { "type": "integer" },
+        "analyticsHistoryDays": { "type": "integer" },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "lastPaymentId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planId", "planName", "status", "aiMonthlyLimit", "analyticsHistoryDays", "startsAt", "expiresAt", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User payment submission pending verification by Payment or Super Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "amountUsd": { "type": "number" },
+        "amountInr": { "type": "number" },
+        "currency": { "type": "string" },
+        "merchantUpiId": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "CARD_REF", "BANK_TRANSFER", "CRYPTO"] },
+        "paymentReference": { "type": "string" },
+        "utrNumber": { "type": "string" },
+        "qrPayload": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "DECLINED"] },
+        "decision": { "type": "string", "enum": ["CONFIRMED", "DECLINED"] },
+        "userNotes": { "type": "string" },
+        "adminNotes": { "type": "string" },
+        "reviewedByUid": { "type": "string" },
+        "reviewedByEmail": { "type": "string" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "planId", "planName", "amountUsd", "currency", "paymentMethod", "paymentReference", "status", "createdAt", "updatedAt"]
+    },
+    "YouTubeChannel": {
+      "title": "YouTubeChannel",
+      "description": "Authorized YouTube channel snapshot synced from YouTube Data API v3.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelTitle": { "type": "string" },
+        "customUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "subscriberCount": { "type": "integer" },
+        "viewCount": { "type": "integer" },
+        "videoCount": { "type": "integer" },
+        "dataSource": { "type": "string", "enum": ["YOUTUBE_API", "DEMO"] },
+        "connectedEmail": { "type": "string" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "channelTitle", "customUrl", "description", "thumbnailUrl", "subscriberCount", "viewCount", "videoCount", "dataSource", "lastSyncedAt", "createdAt", "updatedAt"]
+    },
+    "YouTubeAnalyticsSnapshot": {
+      "title": "YouTubeAnalyticsSnapshot",
+      "description": "Authorized YouTube Analytics API time-series and top videos summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "rangeDays": { "type": "integer" },
+        "totalViews": { "type": "integer" },
+        "watchTimeMinutes": { "type": "integer" },
+        "avgViewDurationSec": { "type": "integer" },
+        "subscribersGained": { "type": "integer" },
+        "subscribersLost": { "type": "integer" },
+        "dataSource": { "type": "string", "enum": ["YOUTUBE_API", "DEMO"] },
+        "dailySeries": { "type": "array" },
+        "topVideos": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channelId", "rangeDays", "totalViews", "watchTimeMinutes", "avgViewDurationSec", "subscribersGained", "subscribersLost", "dataSource", "dailySeries", "topVideos", "createdAt", "updatedAt"]
+    },
+    "AiUsageRecord": {
+      "title": "AiUsageRecord",
+      "description": "Gemini AI Assistant invocation log for quota tracking and history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "featureType": { "type": "string", "enum": ["CHANNEL_AUDIT", "VIDEO_IDEAS", "SEO_METADATA", "THUMBNAIL_CONCEPT", "GROWTH_CHAT"] },
+        "promptSummary": { "type": "string" },
+        "responsePreview": { "type": "string" },
+        "modelName": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "featureType", "promptSummary", "responsePreview", "modelName", "monthKey", "createdAt"]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "Customer support ticket handled by Support or Super Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "subject": { "type": "string" },
+        "category": { "type": "string", "enum": ["BILLING", "YOUTUBE_OAUTH", "AI_ASSISTANT", "GENERAL"] },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "handledByUid": { "type": "string" },
+        "handledByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "subject", "category", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable audit log of all administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actionType": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "decision": { "type": "string" },
+        "amountUsd": { "type": "number" },
+        "amountInr": { "type": "number" },
+        "transactionReference": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "actionType", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "UtrClaim": {
+      "title": "UtrClaim",
+      "description": "Unique claim record keyed by normalized UTR/transaction reference to prevent duplicate payment submissions.",
+      "type": "object",
+      "properties": {
+        "utrKey": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["utrKey", "paymentId", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated user profiles"
+    },
+    "/admin_roles/{targetUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Role-based admin permissions"
+    },
+    "/subscription_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "Subscription tiers and configurable limits"
+    },
+    "/subscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Active user subscriptions and expiry tracking"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Payment verification requests"
+    },
+    "/youtube_channels/{userId}": {
+      "schema": { "$ref": "#/entities/YouTubeChannel" },
+      "description": "Authorized YouTube channel metadata"
+    },
+    "/youtube_analytics/{recordId}": {
+      "schema": { "$ref": "#/entities/YouTubeAnalyticsSnapshot" },
+      "description": "Authorized YouTube analytics snapshots"
+    },
+    "/ai_usage/{usageId}": {
+      "schema": { "$ref": "#/entities/AiUsageRecord" },
+      "description": "Gemini AI usage logs and history"
+    },
+    "/support_requests/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "User support requests"
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Immutable admin audit log"
+    },
+    "/utr_claims/{utrKey}": {
+      "schema": { "$ref": "#/entities/UtrClaim" },
+      "description": "Normalized UTR uniqueness index to prevent duplicate submissions"
+    }
+  }
+}
