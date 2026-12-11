@@ -259,6 +259,7 @@ fun AuthScreen(
                                 scope = scope,
                                 onAuthCancelled = {
                                     isLoading = false
+                                    authError = "Google Sign-In closed without returning a login token. Please try again. If this repeats, the Google/Firebase OAuth setup needs checking."
                                 }
                             )
                         },
